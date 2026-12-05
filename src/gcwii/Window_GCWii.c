@@ -121,8 +121,12 @@ static const BindMapping defaults_gc[BIND_COUNT] = {
 #define PAD_AXIS_SCALE 8.0f
 static void ProcessPAD_Joystick(int port, int axis, int x, int y, float delta) {
 	// May not be exactly 0 on actual hardware
-	if (Math_AbsI(x) <= 8) x = 0;
-	if (Math_AbsI(y) <= 8) y = 0;
+	int deadzone = 8;
+#ifdef PLAT_GAMECUBE
+	if (axis == PAD_AXIS_RIGHT) deadzone = 16;
+#endif
+	if (Math_AbsI(x) <= deadzone) x = 0;
+	if (Math_AbsI(y) <= deadzone) y = 0;
 	
 	Gamepad_SetAxis(port, axis, x / PAD_AXIS_SCALE, -y / PAD_AXIS_SCALE, delta);
 }
@@ -145,7 +149,43 @@ static void ProcessPAD_Buttons(int port, int mods) {
 	Gamepad_SetButton(port, CCPAD_DOWN,   mods & PAD_BUTTON_DOWN);
 }
 
+#ifdef PLAT_GAMECUBE
+#define GC_PAD_STALE_US 33000
+static cc_uint64 gc_pad_last_valid[PAD_CHANMAX];
+static cc_bool gc_pad_has_valid[PAD_CHANMAX];
+#endif
+
 static void ProcessPADInput(PADStatus* pad, int i, float delta) {
+#ifdef PLAT_GAMECUBE
+	int error = pad->err;
+	int port;
+	cc_uint64 now = Stopwatch_Measure();
+	if (error == PAD_ERR_NONE) {
+		gc_pads[i] = *pad;
+		gc_pad_last_valid[i] = now;
+		gc_pad_has_valid[i] = true;
+	} else {
+		if (error == PAD_ERR_NO_CONTROLLER) PAD_Reset(PAD_CHAN0_BIT >> i);
+		if (!gc_pad_has_valid[i]) return;
+		if (error != PAD_ERR_TRANSFER ||
+			Stopwatch_ElapsedMicroseconds(gc_pad_last_valid[i], now) >= GC_PAD_STALE_US) {
+			/* Clear stored axes rather than leaving old movement active. */
+			gc_pads[i].stickX = gc_pads[i].stickY = 0;
+			gc_pads[i].substickX = gc_pads[i].substickY = 0;
+			if (error != PAD_ERR_TRANSFER) {
+				port = Gamepad_Connect(0x5C + i, defaults_gc);
+				Gamepad_SetAxis(port, PAD_AXIS_LEFT, 0, 0, delta);
+				Gamepad_SetAxis(port, PAD_AXIS_RIGHT, 0, 0, delta);
+				gc_pad_has_valid[i] = false;
+				return;
+			}
+		}
+	}
+	port = Gamepad_Connect(0x5C + i, defaults_gc);
+	ProcessPAD_Buttons(port, gc_pads[i].button);
+	ProcessPAD_Joystick(port, PAD_AXIS_LEFT, gc_pads[i].stickX, gc_pads[i].stickY, delta);
+	ProcessPAD_Joystick(port, PAD_AXIS_RIGHT, gc_pads[i].substickX, gc_pads[i].substickY, delta);
+#else
 	int error = pad->err;
 
 	if (error == PAD_ERR_NONE) {
@@ -161,6 +201,7 @@ static void ProcessPADInput(PADStatus* pad, int i, float delta) {
 	ProcessPAD_Buttons(port, gc_pads[i].button);
 	ProcessPAD_Joystick(port, PAD_AXIS_LEFT,  gc_pads[i].stickX,    gc_pads[i].stickY,    delta);
 	ProcessPAD_Joystick(port, PAD_AXIS_RIGHT, gc_pads[i].substickX, gc_pads[i].substickY, delta);
+#endif
 }
 
 static void ProcessPADInputs(float delta) {

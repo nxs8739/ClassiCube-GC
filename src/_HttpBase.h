@@ -111,10 +111,28 @@ static void RequestList_Free(struct RequestList* list) {
 *#########################################################################################################################*/
 /* Ensures data buffer has enough space left to append amount bytes */
 static cc_bool Http_BufferExpand(struct HttpRequest* req, cc_uint32 amount) {
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	cc_uint32 newSize, capacity;
+#else /* local GC-only change */
 	cc_uint32 newSize = req->size + amount;
+#endif /* local GC-only change */
 	cc_uint8* ptr;
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	/* Do not wrap a size calculation or advertise an allocation that failed. */
+	if (amount > (cc_uint32)~0U - req->size) return false;
+	newSize = req->size + amount;
+	if (!newSize) return true;
+	if (req->data && newSize <= req->_capacity) return true;
+#else /* local GC-only change */
 	if (newSize <= req->_capacity) return true;
+#endif /* local GC-only change */
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	capacity = newSize;
+	if (!req->_capacity) capacity = max(req->contentLength, newSize);
+	ptr = req->data ? (cc_uint8*)Mem_TryRealloc(req->data, capacity, 1)
+	                : (cc_uint8*)Mem_TryAlloc(capacity, 1);
+#else /* local GC-only change */
 	if (!req->_capacity) {
 		/* Allocate initial storage */
 		req->_capacity = req->contentLength ? req->contentLength : 1;
@@ -127,8 +145,12 @@ static cc_bool Http_BufferExpand(struct HttpRequest* req, cc_uint32 amount) {
 		ptr = (cc_uint8*)Mem_TryRealloc(req->data, newSize, 1);
 	}
 
+#endif /* local GC-only change */
 	if (!ptr) return false;
 	req->data = ptr;
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	req->_capacity = capacity;
+#endif /* local GC-only change */
 	return true;
 }
 

@@ -1399,6 +1399,35 @@ static void ServersScreen_MouseWheel(struct LScreen* s_, float delta) {
 
 static void ServersScreen_KeyDown(struct LScreen* s_, int key, cc_bool was, struct InputDevice* device) {
 	struct ServersScreen* s = (struct ServersScreen*)s_;
+#ifdef PLAT_GAMECUBE
+	/* Controller shortcuts must not depend on desktop widget focus. */
+	if (key == CCPAD_1 || key == CCPAD_START) {
+		int row;
+		if (was) return;
+		row = LTable_GetSelectedIndex(&s->table);
+		if (row >= 0 && row < s->table.rowsCount) {
+			ServersScreen_OnDoubleclick(row);
+		}
+		return;
+	}
+	if (key == CCPAD_2) {
+		if (!was) SwitchToMain(&s->btnBack);
+		return;
+	}
+	if (key == CCPAD_3) {
+		if (!was) ServersScreen_Refresh(&s->btnRefresh);
+		return;
+	}
+	if (key == CCPAD_4) {
+		if (was) return;
+		if (s_->selectedWidget && s_->selectedWidget != (struct LWidget*)&s->iptSearch)
+			LScreen_UnselectWidget(s_, 0, s_->selectedWidget);
+		if (s_->selectedWidget != (struct LWidget*)&s->iptSearch)
+			LScreen_SelectWidget(s_, 0, (struct LWidget*)&s->iptSearch, false);
+		if (s->iptSearch.OnClick) s->iptSearch.OnClick(&s->iptSearch);
+		return;
+	}
+#endif
 	if (!LTable_HandlesKey(key, device)) {
 		LScreen_KeyDown(s_, key, was, device);
 	} else {

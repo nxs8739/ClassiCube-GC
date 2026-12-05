@@ -517,8 +517,14 @@ static cc_result HttpClient_Process(struct HttpClientState* state, const char* b
 			avail = state->dataLeft;
 			read  = min(left, avail);
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+			/* Never copy into missing or undersized storage. */
+			if (!req->data || req->size > req->_capacity || read > req->_capacity - req->size)
+				return ERR_OUT_OF_MEMORY;
+#else /* local GC-only change */
 			/* TODO figure out why this bug happens */
 			if (!req->data) Process_Abort("Http state broken, please report this");
+#endif /* local GC-only change */
 
 			Mem_Copy(req->data + req->size, buffer + offset, read);
 			Http_BufferExpanded(req, read); 
@@ -647,7 +653,13 @@ static cc_result HttpBackend_RecvCallbackGeneric(void* ctx, cc_uint8* buf, cc_ui
 static cc_result HttpBackend_RecvCallbackDirect(void* ctx, cc_uint8* buf, cc_uint32 len) {
 	struct HttpClientState* state = (struct HttpClientState*)ctx;
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	if (len > state->dataLeft || !state->req->data || state->req->size > state->req->_capacity ||
+		len > state->req->_capacity - state->req->size) return ERR_OUT_OF_MEMORY;
+	Http_BufferExpanded(state->req, len);
+#else /* local GC-only change */
 	Http_BufferExpanded(state->req, len); 
+#endif /* local GC-only change */
 	state->dataLeft -= len;
 	return 0;
 }
@@ -663,6 +675,10 @@ static cc_result HttpBackend_Run(struct HttpClientState* state, struct CallbackI
 	while (state->state != HTTP_RESPONSE_STATE_DONE)
 	{
 		if (state->dataLeft > INPUT_BUFFER_LEN) {
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+			if (!req->data || req->size > req->_capacity ||
+				state->dataLeft > req->_capacity - req->size) return ERR_OUT_OF_MEMORY;
+#endif /* local GC-only change */
 			/* When there is more than INPUT_BUFFER_LEN bytes of unread data/content, */
 			/*  there is no need to run the HTTP client state machine - just read directly */
 			/*  into the output buffer to avoid a pointless Mem_Copy call */
@@ -707,7 +723,12 @@ static cc_result HttpBackend_PerformRequest(struct HttpClientState* state) {
 
 	state->req->progress = HTTP_PROGRESS_FETCHING_DATA;
 	res = HttpBackend_Run(state, &io_state);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	/* On failure, do not pump TLS with an invalid or stale receive buffer. */
+	if (res) HttpConnection_Close(state->conn, NULL);
+#else /* local GC-only change */
 	if (res) HttpConnection_Close(state->conn, &io_state);
+#endif /* local GC-only change */
 
 	return res;
 }

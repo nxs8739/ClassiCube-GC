@@ -531,10 +531,22 @@ static cc_result ProcessZipEntry(const cc_string* path, struct Stream* stream, s
 	return 0;
 }
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+static cc_bool gc_tex_trace;
+
+#endif /* local GC-only change */
 static cc_result ExtractPng(struct Stream* stream) {
 	struct Bitmap bmp;
 	cc_result res = Png_Decode(&bmp, stream);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	if (!res && Atlas_TryChange(&bmp)) {
+		if (gc_tex_trace) Chat_AddRaw("&aTEX: direct PNG atlas applied");
+		return 0;
+	}
+	if (gc_tex_trace && !res) Chat_AddRaw("&cTEX: direct PNG atlas rejected");
+#else /* local GC-only change */
 	if (!res && Atlas_TryChange(&bmp)) return 0;
+#endif /* local GC-only change */
 
 	Mem_Free(bmp.scan0);
 	return res;
@@ -648,7 +660,15 @@ cc_result TexturePack_ExtractCurrent(cc_bool forceReload) {
 	}
 
 	if (url.length && OpenCachedData(&url, &stream)) {
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+		Chat_AddRaw("&eTEX: extracting cached pack");
+		gc_tex_trace = true;
+#endif /* local GC-only change */
 		res = ExtractFrom(&stream, &url);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+		gc_tex_trace = false;
+		Chat_Add1("&eTEX: cached extract result %i", &res);
+#endif /* local GC-only change */
 		usingDefault = false;
 
 		/* No point logging error for closing readonly file */
@@ -668,10 +688,26 @@ static void ApplyDownloaded(struct HttpRequest* item) {
 	url = String_FromRawArray(item->url);
 	if (!Platform_ReadonlyFilesystem) UpdateCache(item);
 	/* Took too long to download and is no longer active texture pack */
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	if (!String_Equals(&TexturePack_Url, &url)) {
+		Chat_AddRaw("&eTEX: downloaded pack no longer active");
+		return;
+	}
+#else /* local GC-only change */
 	if (!String_Equals(&TexturePack_Url, &url)) return;
+#endif /* local GC-only change */
 
 	Stream_ReadonlyMemory(&mem, item->data, item->size);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	gc_tex_trace = true;
+	{
+		cc_result res = ExtractFrom(&mem, &url);
+		Chat_Add1("&eTEX: extract result %i", &res);
+	}
+	gc_tex_trace = false;
+#else /* local GC-only change */
 	ExtractFrom(&mem, &url);
+#endif /* local GC-only change */
 	usingDefault = false;
 }
 
@@ -680,6 +716,9 @@ void TexturePack_CheckPending(void) {
 	cc_bool success = false;
 	if (!Http_GetResult(TexturePack_ReqID, &item)) return;
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	Chat_Add3("&eTEX: HTTP %i, bytes %i, error %i", &item.statusCode, &item.size, &item.result);
+#endif /* local GC-only change */
 	if (item.success) {
 		ApplyDownloaded(&item);
 		success = true;
@@ -715,6 +754,9 @@ static void DownloadAsync(const cc_string* url) {
 
 	Http_TryCancel(TexturePack_ReqID);
 	TexturePack_ReqID = Http_AsyncGetDataEx(url, HTTP_FLAG_PRIORITY, &time, &etag, NULL);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	Chat_Add1("&eTEX: request queued (id %i)", &TexturePack_ReqID);
+#endif /* local GC-only change */
 }
 
 void TexturePack_Extract(const cc_string* url) {
@@ -741,9 +783,19 @@ static void TerrainPngProcess(struct Stream* stream, const cc_string* name) {
 	cc_result res = Png_Decode(&bmp, stream);
 
 	if (res) {
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+		if (gc_tex_trace) Chat_Add1("&cTEX: terrain PNG decode error %i", &res);
+#endif /* local GC-only change */
 		Logger_SysWarn2(res, "decoding", name);
 	} else if (!Atlas_TryChange(&bmp)) {
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+		if (gc_tex_trace) Chat_AddRaw("&cTEX: terrain atlas rejected");
+#endif /* local GC-only change */
 		Mem_Free(bmp.scan0);
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+	} else if (gc_tex_trace) {
+		Chat_AddRaw("&aTEX: terrain atlas applied");
+#endif /* local GC-only change */
 	}
 }
 static struct TextureEntry terrain_entry = { "terrain.png", TerrainPngProcess };

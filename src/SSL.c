@@ -228,7 +228,14 @@ static cc_result SSL_Run(br_ssl_engine_context* engine, struct CallbackIOState* 
 		br_memcpy(io->recv_buf, buf, len);
 		br_ssl_engine_recvapp_ack(engine, len);
 
+#ifdef PLAT_GAMECUBE /* local GC-only change */
+		if (io->recv_cb) {
+			res = io->recv_cb(io->ctx, io->recv_buf, len);
+			if (res) return res;
+		}
+#else /* local GC-only change */
 		if (io->recv_cb) io->recv_cb(io->ctx, io->recv_buf, len);
+#endif /* local GC-only change */
 	}
 
 	/* ready to read next TLS record? */

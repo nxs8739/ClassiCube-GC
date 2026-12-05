@@ -46,6 +46,7 @@ cc_bool Platform_ReadonlyFilesystem;
 cc_uint8 Platform_Flags = PLAT_FLAG_SINGLE_PROCESS | PLAT_FLAG_APP_EXIT;
 #include "../_PlatformBase.h"
 #include "Platform_GCWii.h"
+#include "DnsGamecube.h"
 
 
 /*########################################################################################################################*
@@ -116,6 +117,7 @@ static cc_result ParseHost(const char* host, int port, cc_sockaddr* addrs, int* 
 		{ String_FromConst("launcher.mojang.com"),              { String_FromConst("13.107.213.36"),  String_FromConst("13.107.246.36") }}
 	};
 	if (!net_supported) return ERR_NO_NETWORKING;
+	if (gc_dns_count) return GC_DnsResolve(host, port, addrs, numValidAddrs);
 
 	for (int i = 0; i < Array_Elems(mappings); i++) 
 	{
@@ -160,11 +162,17 @@ static void InitSockets(void) {
 	int ret = if_config(localip, netmask, gateway, true);
 
 	if (ret >= 0) {
+		GC_DnsInit();
 		cc_string str; char buffer[256];
 		String_InitArray_NT(str, buffer);
 		String_Format3(&str, "IP address: %c\nGateway IP: %c\nNetmask %c", 
 							localip, gateway, netmask);
 
+		for (unsigned i = 0; i < gc_dns_count; i++) {
+			const unsigned char* b = (const unsigned char*)&gc_dns_servers[i];
+			String_Format4(&str, "\nDNS: %b.%b.%b.%b", &b[0], &b[1], &b[2], &b[3]);
+		}
+		if (!gc_dns_count) String_AppendConst(&str, "\nDNS: no DHCP resolver; legacy hostname list");
 		buffer[str.length] = '\0';
 		Window_ShowDialog("Networking details", buffer);
 	} else {
