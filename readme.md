@@ -1,3 +1,87 @@
+# ClassiCube-GC
+
+An unofficial, independently maintained GameCube-focused fork of [ClassiCube](https://github.com/ClassiCube/ClassiCube). The goal is to improve controller behavior, networking and reliability on real Nintendo GameCube hardware through small, targeted changes and hardware testing.
+
+This is not an official ClassiCube release and is not endorsed by the upstream developers or Nintendo. The original project and its contributors deserve credit for the game and its GameCube port.
+
+## GameCube improvements
+
+- Corrected server browser controller navigation so server selection and joining work without unintentionally opening the search field.
+- Increased the C-stick deadzone from 8 to 16; the left analog stick retains its original deadzone of 8.
+- Added IPv4 DNS resolution using DNS servers supplied by DHCP. The original static hostname list remains available when no DHCP resolver is supplied.
+- Improved HTTPS callback and buffer error handling, with texture pack download and extraction diagnostics.
+- Added a per-controller 33 ms stale analog input timeout. Brief transfer interruptions retain the previous reading; longer interruptions neutralize the analog axes until fresh input arrives. Non-transfer errors clear analog input immediately. The change does not clear stale button states.
+- Scoped the modifications to GameCube builds, retaining the upstream behavior in other platform branches.
+
+## Downloads and installation
+
+Download the GameCube executable from the [Releases page](https://github.com/nxs8739/ClassiCube-GC/releases).
+
+- `ClassiCube-gc.dol`: executable for use with a compatible GameCube homebrew loader.
+- `ClassiCube-gc.elf`: executable for development and debugging.
+
+Launch the DOL from your existing homebrew environment. Online multiplayer requires a compatible network adapter and a ClassiCube account for authenticated servers. The fork has been tested with an ETH2GC adapter on real hardware. The upstream asset acquisition process remains unchanged; this fork does not claim ownership of external game assets.
+
+## Build for GameCube
+
+Use a compatible devkitPro environment with devkitPPC, libogc2 and the GameCube libdvm package (`libogc2-libdvm`). The build also requires the usual host build tools, including Make. The DNS compatibility check requires Bash, Python 3 and `readelf` from GNU binutils.
+
+From the repository root on Linux (adjust the environment paths if your installation differs):
+
+```bash
+export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
+export DEVKITPPC="${DEVKITPPC:-$DEVKITPRO/devkitPPC}"
+export PATH="$DEVKITPPC/bin:$DEVKITPRO/tools/bin:$PATH"
+bash check-dns-abi.sh && make gamecube
+```
+
+The build produces `ClassiCube-gc.dol` and `ClassiCube-gc.elf`. Launch the DOL using a compatible GameCube homebrew loader. Retain the ELF for development and debugging.
+
+### Required DNS ABI compatibility check
+
+The DNS implementation reads DHCP-assigned DNS addresses from private libbba structures because the examined version does not provide a public API for this information. It does not modify libbba or its DHCP state.
+
+`check-dns-abi.sh` inspects the DWARF debugging information in `$DEVKITPRO/libogc2/gamecube/lib/libbba.a` and checks the expected structure sizes and field offsets:
+
+| Structure or field | Expected size or offset (bytes) |
+| --- | ---: |
+| `netif` size | 52 |
+| `netif.dhcp` offset | 32 |
+| `dhcp` size | 88 |
+| `dhcp.dns_count` offset | 64 |
+| `dhcp.offered_dns_addr` offset | 68 |
+
+The script is read-only. Run it before building, especially after any toolchain or library update. It is not automatically invoked by the upstream Makefile and is not needed on the GameCube itself. If the check fails, **do not build or distribute this DNS implementation against that library until compatibility is established**. Missing debug information also causes the check to fail. Passing the check verifies the examined layout, not every aspect of library compatibility. A future public DNS accessor would remove the need for this private-layout workaround.
+
+## Testing and development approach
+
+Changes were introduced incrementally, using source inspection, focused host-side tests, PowerPC builds and real GameCube testing. Reported hardware results include server navigation, successful texture pack downloads and rendering, repeat connection after returning to a DOL loader, and a completed multiplayer Minesweeper game following the analog timeout change without observed unintended movement. These are initial functional results, not a guarantee of compatibility with all hardware, networks or servers.
+
+The fork's replacement source files were reconstructed against upstream commit [`ed047e7f1bb79f7fed197028dc0ebe8b72cd7a64`](https://github.com/ClassiCube/ClassiCube/commit/ed047e7f1bb79f7fed197028dc0ebe8b72cd7a64). The maintainer subsequently downloaded the source directly from this public fork, built both the DOL and ELF on Kubuntu, and successfully tested the resulting DOL on real GameCube hardware. The maintainer reported that the release regression checklist passed, including server selection, networking, texture downloads, normal controller behavior and relaunching. This is initial hardware validation, not exhaustive platform or server coverage.
+
+## Known limitations
+
+- **Multiplayer server discovery:** During final testing, Minesweeper Classic and several other servers disappeared from the GameCube server list. The maintainer reproduced the same behavior using an older build that had previously listed Minesweeper. The cause remains unconfirmed; this is not established as a regression introduced by the fork. Direct connection reached a server but username verification failed.
+- The GameCube port is still experimental. Large-map memory exhaustion and some custom-block rendering issues remain unresolved.
+- DNS supports IPv4 and UDP; truncated DNS replies do not have a TCP fallback.
+- Texture diagnostics remain enabled. The precise cause of the earlier texture-download crash was not established.
+- The analog timeout has received initial gameplay validation; extended testing is still appropriate. Other controller types and non-GameCube builds have not been independently regression-tested here.
+- No external game assets are included in the fork modification bundle. The upstream asset acquisition behavior is unchanged. A complete redistribution audit of linked libraries and external assets has not been performed.
+
+## Credits and licensing
+
+- Original ClassiCube project: UnknownShadow200 and the ClassiCube contributors. See the [upstream repository](https://github.com/ClassiCube/ClassiCube) and its contribution history.
+- GameCube fork: nxs8739 — issue identification, controller measurements, hardware testing, build validation and maintenance.
+- Fork modifications were developed with AI assistance (ChatGPT), including source analysis, patch implementation and test harnesses. These changes are maintained independently and are not presented as satisfying upstream's no-AI-generated-code pull request requirement.
+
+The original [license.txt](license.txt), copyright notices and third-party licenses remain applicable. Source and binary redistribution must comply with the relevant license conditions; binary releases must reproduce the required notices and disclaimers in accompanying materials. Include the repository’s original `license.txt` and any additional applicable third-party notices with distributed binaries. No affiliation or endorsement is implied.
+
+---
+
+## Original ClassiCube documentation
+
+The following is the original upstream README, retained for reference. Its links and contribution instructions refer to the upstream project, not this independent GameCube fork.
+
 ClassiCube is a custom Minecraft Classic compatible client written in C from scratch.<br>
 
 You can **download ClassiCube** [here](https://www.classicube.net/download/) and the very latest builds [here](https://www.classicube.net/nightlies/).
