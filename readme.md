@@ -61,7 +61,6 @@ The fork's replacement source files were reconstructed against upstream commit [
 
 ## Known limitations
 
-- **Multiplayer server discovery:** During final testing, Minesweeper Classic and several other servers disappeared from the GameCube server list. The maintainer reproduced the same behavior using an older build that had previously listed Minesweeper. The cause remains unconfirmed; this is not established as a regression introduced by the fork. Direct connection reached a server but username verification failed.
 - The GameCube port is still experimental. Large-map memory exhaustion and some custom-block rendering issues remain unresolved.
 - DNS supports IPv4 and UDP; truncated DNS replies do not have a TCP fallback.
 - Texture diagnostics remain enabled. The precise cause of the earlier texture-download crash was not established.
